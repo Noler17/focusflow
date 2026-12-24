@@ -8,6 +8,11 @@ const state = {
   shows: [],
   activeTaskId: null,
   activePanel: "tasks",
+  activeMedia: "anime",
+  anilist: {
+    username: "",
+    token: "",
+  },
   stats: {
     streak: 0,
     xp: 0,
@@ -65,6 +70,10 @@ const el = {
   showNameInput: document.getElementById("show-name-input"),
   addShowBtn: document.getElementById("add-show-btn"),
   checkShowsBtn: document.getElementById("check-shows-btn"),
+  subTabs: document.querySelectorAll(".sub-tab"),
+  anilistUserInput: document.getElementById("anilist-user-input"),
+  anilistTokenInput: document.getElementById("anilist-token-input"),
+  anilistSyncBtn: document.getElementById("anilist-sync-btn"),
   showStatusMsg: document.getElementById("show-status-msg"),
   showList: document.getElementById("show-list"),
   showsEmpty: document.getElementById("shows-empty"),
@@ -92,6 +101,12 @@ function loadState() {
     if (Array.isArray(parsed.habits)) state.habits = parsed.habits;
     if (Array.isArray(parsed.shows)) state.shows = parsed.shows;
     if (typeof parsed.activeTaskId === "string") state.activeTaskId = parsed.activeTaskId;
+    if (parsed.anilist) {
+      state.anilist = {
+        username: String(parsed.anilist.username || ""),
+        token: String(parsed.anilist.token || ""),
+      };
+    }
     if (parsed.stats) {
       state.stats = {
         streak: Number(parsed.stats.streak) || 0,
@@ -113,6 +128,7 @@ function saveState() {
       habits: state.habits,
       shows: state.shows,
       activeTaskId: state.activeTaskId,
+      anilist: state.anilist,
       stats: state.stats,
     })
   );
@@ -467,6 +483,12 @@ function deleteHabit(id) {
   renderAll();
 }
 
+function stripHtml(html) {
+  if (!html) return "";
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return (doc.body.textContent || "").replace(/\s+/g, " ").trim();
+}
+
 function formatEpisodeLabel(ep) {
   if (!ep) return "";
   const code = `S${String(ep.season).padStart(2, "0")}E${String(ep.number).padStart(2, "0")}`;
@@ -474,50 +496,134 @@ function formatEpisodeLabel(ep) {
   return `${code} — ${ep.name}${datePart}`;
 }
 
-async function fetchShowData(query) {
+async function anilistRequest(query, variables, token = "") {
+  const headers = { "Content-Type": "application/json", Accept: "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch("https://graphql.anilist.co", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ query, variables }),
+  });
+  const json = await res.json();
+  if (!res.ok || json.errors) {
+    throw new Error(json.errors?.[0]?.message || `AniList error (${res.status})`);
+  }
+  return json.data;
+}
+
+async function fetchAniListMedia(searchText, mediaKind) {
+  const anilistType = mediaKind === "manhwa" ? "MANGA" : "ANIME";
+  const gql = `
+    query ($search: String, $type: MediaType) {
+      Media(search: $search, type: $type) {
+        id
+        siteUrl
+        status
+        episodes
+        chapters
+        description(asHtml: false)
+        coverImage { large }
+        bannerImage
+        title { english romaji }
+        nextAiringEpisode { episode airingAt }
+      }
+    }
+  `;
+  const data = await anilistRequest(gql, { search: searchText, type: anilistType });
+  const m = data.Media;
+  if (!m) throw new Error(`No ${mediaKind} found for "${searchText}".`);
+
+  const title = m.title.english || m.title.romaji;
+  const totalCount = mediaKind === "manhwa" ? m.chapters : m.episodes;
+  const unit = mediaKind === "manhwa" ? "Ch" : "Ep";
+  let latestLabel = totalCount ? `Total ${unit}: ${totalCount}` : "Ongoing";
+  let nextLabel = "No upcoming release scheduled";
+  let latestKey = String(totalCount || m.status || "");
+
+  if (m.nextAiringEpisode) {
+    const airDate = new Date(m.nextAiringEpisode.airingAt * 1000).toLocaleDateString();
+    nextLabel = `Ep ${m.nextAiringEpisode.episode} airs ${airDate}`;
+    const airedCount = Math.max(0, m.nextAiringEpisode.episode - 1);
+    latestLabel = `Latest aired: Ep ${airedCount}`;
+    latestKey = `ep-${airedCount}`;
+  }
+
+  return {
+    mediaType: mediaKind,
+    source: "anilist",
+    remoteId: m.id,
+    name: title,
+    status: m.status || "Unknown",
+    imageUrl: m.coverImage?.large || m.bannerImage || "",
+    description: stripHtml(m.description) || "No description available.",
+    siteUrl: m.siteUrl || "",
+    totalCount: totalCount || null,
+    latestKey,
+    latestLabel,
+    nextLabel,
+  };
+}
+
+async function fetchTvMazeSeries(query) {
   const url = `https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(query)}&embed[]=nextepisode&embed[]=previousepisode`;
   const res = await fetch(url);
   if (!res.ok) {
-    throw new Error(res.status === 404 ? `No show found for "${query}".` : `Lookup failed (${res.status}).`);
+    throw new Error(res.status === 404 ? `No series found for "${query}".` : `Lookup failed (${res.status}).`);
   }
-  return res.json();
+  const data = await res.json();
+  const prevEp = data._embedded?.previousepisode || null;
+  const nextEp = data._embedded?.nextepisode || null;
+
+  return {
+    mediaType: "series",
+    source: "tvmaze",
+    remoteId: data.id,
+    name: data.name,
+    status: data.status || "Unknown",
+    imageUrl: data.image?.medium || data.image?.original || "",
+    description: stripHtml(data.summary) || "No description available.",
+    siteUrl: data.officialSite || data.url || "",
+    totalCount: null,
+    latestKey: prevEp ? String(prevEp.id) : "",
+    latestLabel: prevEp ? `Latest: ${formatEpisodeLabel(prevEp)}` : "No aired episodes yet",
+    nextLabel: nextEp ? `Next: ${formatEpisodeLabel(nextEp)}` : "No upcoming episode scheduled",
+  };
 }
 
 async function addShow(query) {
   const trimmed = query.trim();
   if (!trimmed) return;
   if (!navigator.onLine) {
-    el.showStatusMsg.textContent = "You are offline. Connect to the internet to add shows.";
+    el.showStatusMsg.textContent = "You are offline. Connect to the internet to add media.";
     return;
   }
 
   el.addShowBtn.disabled = true;
-  el.showStatusMsg.textContent = `Searching TVMaze for "${trimmed}"...`;
+  el.showStatusMsg.textContent = `Searching ${state.activeMedia} for "${trimmed}"...`;
   try {
-    const data = await fetchShowData(trimmed);
-    const prevEp = data._embedded?.previousepisode || null;
-    const nextEp = data._embedded?.nextepisode || null;
-    const existing = state.shows.find((s) => s.tvmazeId === data.id);
+    const item =
+      state.activeMedia === "series"
+        ? await fetchTvMazeSeries(trimmed)
+        : await fetchAniListMedia(trimmed, state.activeMedia);
+
+    const existing = state.shows.find(
+      (s) => s.source === item.source && s.remoteId === item.remoteId && s.mediaType === item.mediaType
+    );
     if (existing) {
-      el.showStatusMsg.textContent = `"${data.name}" is already in your tracker.`;
+      el.showStatusMsg.textContent = `"${item.name}" is already in your ${item.mediaType} tracker.`;
       return;
     }
 
     state.shows.push({
-      id: crypto.randomUUID ? crypto.randomUUID() : `s-${Date.now()}`,
-      tvmazeId: data.id,
-      name: data.name,
-      status: data.status || "Unknown",
-      latestEpId: prevEp ? prevEp.id : null,
-      latestEpLabel: prevEp ? formatEpisodeLabel(prevEp) : "No aired episodes yet",
-      nextEpLabel: nextEp ? formatEpisodeLabel(nextEp) : "No upcoming episode scheduled",
-      lastCheckedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      id: crypto.randomUUID ? crypto.randomUUID() : `m-${Date.now()}`,
+      ...item,
+      progress: 0,
     });
     saveState();
-    el.showStatusMsg.textContent = `Tracking "${data.name}" (${data.status}).`;
+    el.showStatusMsg.textContent = `Tracking "${item.name}" (${item.status}).`;
     renderShows();
   } catch (err) {
-    el.showStatusMsg.textContent = err.message || "Could not look up show.";
+    el.showStatusMsg.textContent = err.message || "Could not look up title.";
   } finally {
     el.addShowBtn.disabled = false;
   }
@@ -526,40 +632,69 @@ async function addShow(query) {
 async function refreshShows(manual = false) {
   if (state.shows.length === 0) return;
   if (!navigator.onLine) {
-    if (manual) el.showStatusMsg.textContent = "Offline — will check shows when back online.";
+    if (manual) el.showStatusMsg.textContent = "Offline — will check updates when back online.";
     return;
   }
 
-  if (manual) el.showStatusMsg.textContent = "Checking for new episodes...";
+  if (manual) el.showStatusMsg.textContent = "Checking for new releases...";
   let updatedCount = 0;
 
   for (const show of state.shows) {
     try {
-      const res = await fetch(
-        `https://api.tvmaze.com/shows/${show.tvmazeId}?embed[]=nextepisode&embed[]=previousepisode`
-      );
-      if (!res.ok) continue;
-      const data = await res.json();
-      const prevEp = data._embedded?.previousepisode || null;
-      const nextEp = data._embedded?.nextepisode || null;
+      let fresh;
+      if (show.source === "tvmaze" || !show.source) {
+        const res = await fetch(
+          `https://api.tvmaze.com/shows/${show.remoteId || show.tvmazeId}?embed[]=nextepisode&embed[]=previousepisode`
+        );
+        if (!res.ok) continue;
+        const data = await res.json();
+        const prevEp = data._embedded?.previousepisode || null;
+        const nextEp = data._embedded?.nextepisode || null;
+        fresh = {
+          status: data.status || show.status,
+          latestKey: prevEp ? String(prevEp.id) : show.latestKey || "",
+          latestLabel: prevEp ? `Latest: ${formatEpisodeLabel(prevEp)}` : show.latestLabel,
+          nextLabel: nextEp ? `Next: ${formatEpisodeLabel(nextEp)}` : "No upcoming episode scheduled",
+        };
+      } else {
+        const gql = `
+          query ($id: Int) {
+            Media(id: $id) {
+              status episodes chapters
+              nextAiringEpisode { episode airingAt }
+            }
+          }
+        `;
+        const data = await anilistRequest(gql, { id: show.remoteId });
+        const m = data.Media;
+        if (!m) continue;
+        const aired = m.nextAiringEpisode ? Math.max(0, m.nextAiringEpisode.episode - 1) : null;
+        const total = show.mediaType === "manhwa" ? m.chapters : m.episodes;
+        fresh = {
+          status: m.status || show.status,
+          latestKey: aired !== null ? `ep-${aired}` : String(total || m.status || ""),
+          latestLabel:
+            aired !== null
+              ? `Latest aired: Ep ${aired}`
+              : total
+              ? `Total ${show.mediaType === "manhwa" ? "Ch" : "Ep"}: ${total}`
+              : show.latestLabel,
+          nextLabel: m.nextAiringEpisode
+            ? `Ep ${m.nextAiringEpisode.episode} airs ${new Date(m.nextAiringEpisode.airingAt * 1000).toLocaleDateString()}`
+            : "No upcoming release scheduled",
+        };
+      }
 
-      if (prevEp && show.latestEpId && prevEp.id !== show.latestEpId) {
-        const label = formatEpisodeLabel(prevEp);
-        showReminderBanner("New Episode:", `${show.name} — ${label}`);
+      if (fresh.latestKey && show.latestKey && fresh.latestKey !== show.latestKey) {
+        showReminderBanner("New Release:", `${show.name} — ${fresh.latestLabel}`);
         playTone([523.25, 659.25, 783.99], "triangle", 0.12);
-        sendNotification(`New ${show.name} Episode!`, label);
+        sendNotification(`New ${show.name} Release!`, fresh.latestLabel);
         updatedCount += 1;
       }
 
-      show.status = data.status || show.status;
-      if (prevEp) {
-        show.latestEpId = prevEp.id;
-        show.latestEpLabel = formatEpisodeLabel(prevEp);
-      }
-      show.nextEpLabel = nextEp ? formatEpisodeLabel(nextEp) : "No upcoming episode scheduled";
-      show.lastCheckedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      Object.assign(show, fresh);
     } catch {
-      // Skip transient network errors.
+      // Skip transient errors.
     }
   }
 
@@ -567,8 +702,130 @@ async function refreshShows(manual = false) {
   renderShows();
   if (manual) {
     el.showStatusMsg.textContent =
-      updatedCount > 0 ? `Found ${updatedCount} new episode update(s)!` : "All tracked shows are up to date.";
+      updatedCount > 0 ? `Found ${updatedCount} new release(s)!` : "All tracked titles are up to date.";
   }
+}
+
+async function advanceMediaProgress(id) {
+  const show = state.shows.find((s) => s.id === id);
+  if (!show) return;
+  show.progress = (Number(show.progress) || 0) + 1;
+  if (show.totalCount && show.progress > show.totalCount) {
+    show.progress = show.totalCount;
+  }
+  saveState();
+  renderShows();
+
+  if (show.source === "anilist" && state.anilist.token && navigator.onLine) {
+    try {
+      const gql = `
+        mutation ($mediaId: Int, $progress: Int) {
+          SaveMediaListEntry(mediaId: $mediaId, progress: $progress) { id progress }
+        }
+      `;
+      await anilistRequest(gql, { mediaId: show.remoteId, progress: show.progress }, state.anilist.token);
+      el.showStatusMsg.textContent = `Synced "${show.name}" progress (${show.progress}) to AniList.`;
+    } catch (err) {
+      el.showStatusMsg.textContent = `Saved locally, AniList sync failed: ${err.message}`;
+    }
+  }
+}
+
+async function syncAniListList() {
+  const username = el.anilistUserInput.value.trim();
+  const token = el.anilistTokenInput.value.trim();
+  state.anilist = { username, token };
+  saveState();
+
+  if (!username) {
+    el.showStatusMsg.textContent = "Enter your AniList username to sync.";
+    return;
+  }
+  if (!navigator.onLine) {
+    el.showStatusMsg.textContent = "Connect to the internet to sync with AniList.";
+    return;
+  }
+
+  el.anilistSyncBtn.disabled = true;
+  el.showStatusMsg.textContent = `Syncing AniList for "${username}"...`;
+  try {
+    const gql = `
+      query ($userName: String, $type: MediaType) {
+        MediaListCollection(userName: $userName, type: $type, status: CURRENT) {
+          lists {
+            entries {
+              progress
+              media {
+                id siteUrl status episodes chapters countryOfOrigin
+                description(asHtml: false)
+                coverImage { large }
+                title { english romaji }
+                nextAiringEpisode { episode airingAt }
+              }
+            }
+          }
+        }
+      }
+    `;
+    let imported = 0;
+    for (const type of ["ANIME", "MANGA"]) {
+      const data = await anilistRequest(gql, { userName: username, type }, token);
+      const entries = (data.MediaListCollection?.lists || []).flatMap((l) => l.entries || []);
+      for (const entry of entries) {
+        const m = entry.media;
+        const mediaType = type === "ANIME" ? "anime" : "manhwa";
+        const existing = state.shows.find((s) => s.source === "anilist" && s.remoteId === m.id);
+        if (existing) {
+          existing.progress = entry.progress || existing.progress;
+          continue;
+        }
+        const aired = m.nextAiringEpisode ? Math.max(0, m.nextAiringEpisode.episode - 1) : null;
+        const total = mediaType === "manhwa" ? m.chapters : m.episodes;
+        state.shows.push({
+          id: crypto.randomUUID ? crypto.randomUUID() : `m-${Date.now()}-${m.id}`,
+          mediaType,
+          source: "anilist",
+          remoteId: m.id,
+          name: m.title.english || m.title.romaji,
+          status: m.status || "CURRENT",
+          imageUrl: m.coverImage?.large || "",
+          description: stripHtml(m.description) || "No description available.",
+          siteUrl: m.siteUrl || "",
+          totalCount: total || null,
+          progress: entry.progress || 0,
+          latestKey: aired !== null ? `ep-${aired}` : String(total || ""),
+          latestLabel: aired !== null ? `Latest aired: Ep ${aired}` : total ? `Total: ${total}` : "Ongoing",
+          nextLabel: m.nextAiringEpisode
+            ? `Ep ${m.nextAiringEpisode.episode} airs ${new Date(m.nextAiringEpisode.airingAt * 1000).toLocaleDateString()}`
+            : "No upcoming release scheduled",
+        });
+        imported += 1;
+      }
+    }
+    saveState();
+    renderShows();
+    el.showStatusMsg.textContent = `AniList sync complete (${imported} new title(s) imported).`;
+  } catch (err) {
+    el.showStatusMsg.textContent = `AniList sync failed: ${err.message}`;
+  } finally {
+    el.anilistSyncBtn.disabled = false;
+  }
+}
+
+function switchMediaTab(media) {
+  state.activeMedia = media;
+  el.subTabs.forEach((tab) => {
+    const active = tab.dataset.media === media;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-selected", String(active));
+  });
+  const placeholders = {
+    anime: "Search Anime (e.g. Solo Leveling)",
+    series: "Search Series (e.g. Severance)",
+    manhwa: "Search Manhwa/Manga (e.g. Omniscient Reader)",
+  };
+  el.showNameInput.placeholder = placeholders[media] || "Search title";
+  renderShows();
 }
 
 function deleteShow(id) {
@@ -749,34 +1006,73 @@ function renderHabits() {
 
 function renderShows() {
   el.showList.innerHTML = "";
-  el.showsEmpty.hidden = state.shows.length > 0;
+  const filtered = state.shows.filter((s) => (s.mediaType || "series") === state.activeMedia);
+  el.showsEmpty.hidden = filtered.length > 0;
 
-  state.shows.forEach((show) => {
+  filtered.forEach((show) => {
     const li = document.createElement("li");
-    li.className = "task-item";
+    li.className = "media-card";
 
-    const main = document.createElement("div");
-    main.className = "task-main";
+    const img = document.createElement("img");
+    img.className = "media-banner";
+    img.alt = `${show.name} cover`;
+    img.loading = "lazy";
+    img.src = show.imageUrl || "./icon.svg";
+
+    const body = document.createElement("div");
+    body.className = "task-main";
+
     const title = document.createElement("span");
     title.className = "task-title";
     title.textContent = `${show.name} (${show.status})`;
 
+    const desc = document.createElement("p");
+    desc.className = "media-desc";
+    desc.textContent = show.description || "No description available.";
+
     const meta = document.createElement("div");
     meta.className = "task-meta";
     const latest = document.createElement("span");
-    latest.textContent = `Latest: ${show.latestEpLabel}`;
+    latest.textContent = show.latestLabel || show.latestEpLabel || "";
     const next = document.createElement("span");
-    next.textContent = `Next: ${show.nextEpLabel}`;
+    next.textContent = show.nextLabel || show.nextEpLabel || "";
     meta.append(latest, next);
-    main.append(title, meta);
+
+    const footer = document.createElement("div");
+    footer.className = "media-footer";
+    const unit = show.mediaType === "manhwa" ? "Ch" : "Ep";
+    const totalSuffix = show.totalCount ? `/${show.totalCount}` : "";
+    const progLabel = document.createElement("span");
+    progLabel.className = "status-tag win";
+    progLabel.textContent = `${unit} ${show.progress || 0}${totalSuffix}`;
+
+    const plusBtn = document.createElement("button");
+    plusBtn.type = "button";
+    plusBtn.className = "btn btn-secondary btn-sm";
+    plusBtn.textContent = `+1 ${unit}`;
+    plusBtn.addEventListener("click", () => advanceMediaProgress(show.id));
+
+    footer.append(progLabel, plusBtn);
+
+    if (show.siteUrl) {
+      const link = document.createElement("a");
+      link.href = show.siteUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.className = "icon-btn";
+      link.textContent = "Open";
+      footer.appendChild(link);
+    }
 
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "icon-btn";
     delBtn.textContent = "Remove";
     delBtn.addEventListener("click", () => deleteShow(show.id));
+    footer.appendChild(delBtn);
 
-    li.append(main, delBtn);
+    body.append(title, desc, meta, footer);
+    li.append(img, body);
     el.showList.appendChild(li);
   });
 }
@@ -793,6 +1089,12 @@ function bindEvents() {
   el.panelTabs.forEach((tab) => {
     tab.addEventListener("click", () => switchPanel(tab.dataset.panel));
   });
+
+  el.subTabs.forEach((tab) => {
+    tab.addEventListener("click", () => switchMediaTab(tab.dataset.media));
+  });
+
+  el.anilistSyncBtn.addEventListener("click", syncAniListList);
 
   el.startPauseBtn.addEventListener("click", () => {
     if (state.isRunning) pauseTimer();
@@ -875,6 +1177,8 @@ function bindEvents() {
 function init() {
   loadState();
   state.remainingMs = getActiveDurationMs();
+  el.anilistUserInput.value = state.anilist.username || "";
+  el.anilistTokenInput.value = state.anilist.token || "";
   bindEvents();
   updateNotificationButton();
   renderAll();

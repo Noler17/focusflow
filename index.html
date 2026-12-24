@@ -184,28 +184,56 @@
 
         <div id="panel-shows" class="panel-body" hidden>
           <div class="tasks-header">
-            <h2>Show Episode Tracker</h2>
-            <button id="check-shows-btn" class="btn btn-ghost btn-sm" type="button">Check Now</button>
+            <h2>Media Tracker</h2>
+            <button id="check-shows-btn" class="btn btn-ghost btn-sm" type="button">Check Updates</button>
+          </div>
+
+          <div class="sub-tabs" role="tablist" aria-label="Media categories">
+            <button class="sub-tab is-active" role="tab" aria-selected="true" data-media="anime" type="button">
+              Anime
+            </button>
+            <button class="sub-tab" role="tab" aria-selected="false" data-media="series" type="button">
+              Series
+            </button>
+            <button class="sub-tab" role="tab" aria-selected="false" data-media="manhwa" type="button">
+              Manhwa
+            </button>
           </div>
 
           <form id="show-form" class="task-form">
             <div class="task-form-row">
-              <label for="show-name-input" class="sr-only">TV or Anime show name</label>
+              <label for="show-name-input" class="sr-only">Title to track</label>
               <input
                 id="show-name-input"
                 type="text"
-                placeholder="e.g. Severance, Solo Leveling, One Piece"
+                placeholder="Search Anime (e.g. Solo Leveling)"
                 maxlength="100"
                 required
               />
-              <button id="add-show-btn" class="btn btn-primary" type="submit">Track Show</button>
+              <button id="add-show-btn" class="btn btn-primary" type="submit">Track</button>
             </div>
           </form>
 
+          <details class="anilist-sync-box">
+            <summary>AniList Sync (Import &amp; Update Progress)</summary>
+            <div class="anilist-sync-body">
+              <p class="stakes-hint">
+                Enter your AniList username to pull your Watching/Reading list, or add an AniList access token to push +1 progress back.
+              </p>
+              <div class="task-form-row">
+                <input id="anilist-user-input" type="text" placeholder="AniList username" />
+                <button id="anilist-sync-btn" class="btn btn-secondary btn-sm" type="button">Sync List</button>
+              </div>
+              <div class="task-form-row">
+                <input id="anilist-token-input" type="password" placeholder="Optional AniList OAuth token (for +1 sync)" />
+              </div>
+            </div>
+          </details>
+
           <p id="show-status-msg" class="stakes-hint" aria-live="polite"></p>
-          <ul id="show-list" class="task-list" aria-label="Tracked shows"></ul>
+          <ul id="show-list" class="task-list media-list" aria-label="Tracked media"></ul>
           <p id="shows-empty" class="empty-state">
-            Track shows when online (via TVMaze). FocusFlow checks for new episodes and notifies you on release.
+            Track Anime, Series, or Manhwa when online. FocusFlow fetches banners, descriptions, and alerts you on new releases.
           </p>
         </div>
       </section>
