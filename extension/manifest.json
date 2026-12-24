@@ -7,6 +7,9 @@
   "host_permissions": [
     "*://*.netflix.com/*",
     "*://*.crunchyroll.com/*",
+    "*://*.youtube.com/*",
+    "*://*.twitch.tv/*",
+    "*://*.instagram.com/*",
     "https://noler17.github.io/*",
     "http://localhost:8765/*"
   ],
@@ -15,7 +18,13 @@
   },
   "content_scripts": [
     {
-      "matches": ["*://*.netflix.com/*", "*://*.crunchyroll.com/*"],
+      "matches": [
+        "*://*.netflix.com/*",
+        "*://*.crunchyroll.com/*",
+        "*://*.youtube.com/*",
+        "*://*.twitch.tv/*",
+        "*://*.instagram.com/*"
+      ],
       "js": ["content-tracker.js"],
       "run_at": "document_idle"
     },

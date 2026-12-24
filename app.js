@@ -52,7 +52,15 @@ const el = {
   panelTabs: document.querySelectorAll(".panel-tab"),
   panelTasks: document.getElementById("panel-tasks"),
   panelHabits: document.getElementById("panel-habits"),
-  panelShows: document.getElementById("panel-shows"),
+  topNavBtns: document.querySelectorAll(".top-nav-btn"),
+  viewFocus: document.getElementById("view-focus"),
+  viewTracker: document.getElementById("view-tracker"),
+  openSyncBtn: document.getElementById("open-sync-btn"),
+  trackerSyncBtn: document.getElementById("tracker-sync-btn"),
+  syncModal: document.getElementById("sync-modal"),
+  closeSyncBtn: document.getElementById("close-sync-btn"),
+  cancelSyncBtn: document.getElementById("cancel-sync-btn"),
+  syncStatusMsg: document.getElementById("sync-status-msg"),
   taskForm: document.getElementById("task-form"),
   taskTitleInput: document.getElementById("task-title-input"),
   taskDurationInput: document.getElementById("task-duration-input"),
@@ -68,6 +76,7 @@ const el = {
   habitsEmpty: document.getElementById("habits-empty"),
   showForm: document.getElementById("show-form"),
   showNameInput: document.getElementById("show-name-input"),
+  showUrlInput: document.getElementById("show-url-input"),
   addShowBtn: document.getElementById("add-show-btn"),
   checkShowsBtn: document.getElementById("check-shows-btn"),
   subTabs: document.querySelectorAll(".sub-tab"),
@@ -590,9 +599,38 @@ async function fetchTvMazeSeries(query) {
   };
 }
 
-async function addShow(query) {
+async function addShow(query, customUrl = "") {
   const trimmed = query.trim();
   if (!trimmed) return;
+
+  if (["youtube", "streams", "reels"].includes(state.activeMedia)) {
+    const labels = {
+      youtube: "YouTube Video",
+      streams: "Sports / Live Stream",
+      reels: "Reel / Short",
+    };
+    state.shows.push({
+      id: crypto.randomUUID ? crypto.randomUUID() : `m-${Date.now()}`,
+      mediaType: state.activeMedia,
+      source: "manual",
+      remoteId: trimmed,
+      name: trimmed,
+      status: "Logged",
+      imageUrl: "",
+      description: `${labels[state.activeMedia]} logged on ${new Date().toLocaleDateString()}.`,
+      siteUrl: customUrl.trim(),
+      totalCount: null,
+      progress: 1,
+      latestKey: "",
+      latestLabel: `Logged ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+      nextLabel: "",
+    });
+    saveState();
+    el.showStatusMsg.textContent = `Added "${trimmed}" to ${labels[state.activeMedia]}.`;
+    renderShows();
+    return;
+  }
+
   if (!navigator.onLine) {
     el.showStatusMsg.textContent = "You are offline. Connect to the internet to add media.";
     return;
@@ -731,6 +769,11 @@ async function advanceMediaProgress(id) {
   }
 }
 
+function setSyncStatus(msg) {
+  if (el.syncStatusMsg) el.syncStatusMsg.textContent = msg;
+  if (el.showStatusMsg) el.showStatusMsg.textContent = msg;
+}
+
 async function syncAniListList(silent = false) {
   const username = (el.anilistUserInput.value || state.anilist.username || "").trim();
   const token = (el.anilistTokenInput.value || state.anilist.token || "").trim();
@@ -738,20 +781,20 @@ async function syncAniListList(silent = false) {
   saveState();
 
   if (!username) {
-    if (!silent) el.showStatusMsg.textContent = "Enter your AniList username to sync.";
+    if (!silent) setSyncStatus("Enter your AniList username to sync.");
     return;
   }
   if (!navigator.onLine) {
-    if (!silent) el.showStatusMsg.textContent = "Connect to the internet to sync with AniList.";
+    if (!silent) setSyncStatus("Connect to the internet to sync with AniList.");
     return;
   }
 
   el.anilistSyncBtn.disabled = true;
-  if (!silent) el.showStatusMsg.textContent = `Syncing AniList for "${username}"...`;
+  if (!silent) setSyncStatus(`Syncing AniList for "${username}"...`);
   try {
     const gql = `
       query ($userName: String, $type: MediaType) {
-        MediaListCollection(userName: $userName, type: $type, status: CURRENT) {
+        MediaListCollection(userName: $userName, type: $type, status_in: [CURRENT, REPEATING]) {
           lists {
             entries {
               progress
@@ -768,9 +811,11 @@ async function syncAniListList(silent = false) {
       }
     `;
     let imported = 0;
+    let totalFound = 0;
     for (const type of ["ANIME", "MANGA"]) {
       const data = await anilistRequest(gql, { userName: username, type }, token);
       const entries = (data.MediaListCollection?.lists || []).flatMap((l) => l.entries || []);
+      totalFound += entries.length;
       for (const entry of entries) {
         const m = entry.media;
         const mediaType = type === "ANIME" ? "anime" : "manhwa";
@@ -804,11 +849,17 @@ async function syncAniListList(silent = false) {
     }
     saveState();
     renderShows();
-    if (!silent || imported > 0) {
-      el.showStatusMsg.textContent = `AniList sync complete (${imported} new title(s) imported).`;
+    if (totalFound === 0) {
+      if (!silent) {
+        setSyncStatus(
+          `No Watching/Reading entries found for "${username}". Check that your AniList profile is public (or add an OAuth token) and titles are set to Watching/Reading.`
+        );
+      }
+    } else if (!silent || imported > 0) {
+      setSyncStatus(`Synced ${totalFound} title(s) from "${username}" (${imported} new).`);
     }
   } catch (err) {
-    if (!silent) el.showStatusMsg.textContent = `AniList sync failed: ${err.message}`;
+    if (!silent) setSyncStatus(`AniList sync failed: ${err.message}`);
   } finally {
     el.anilistSyncBtn.disabled = false;
   }
@@ -865,8 +916,14 @@ function switchMediaTab(media) {
     anime: "Search Anime (e.g. Solo Leveling)",
     series: "Search Series (e.g. Severance)",
     manhwa: "Search Manhwa/Manga (e.g. Omniscient Reader)",
+    youtube: "YouTube video title",
+    streams: "Sports match or stream (e.g. Arsenal vs Chelsea)",
+    reels: "Reel or Short title",
   };
   el.showNameInput.placeholder = placeholders[media] || "Search title";
+  const isManual = ["youtube", "streams", "reels"].includes(media);
+  el.showUrlInput.hidden = !isManual;
+  el.addShowBtn.textContent = isManual ? "Log" : "Track";
   renderShows();
 }
 
@@ -876,8 +933,27 @@ function deleteShow(id) {
   renderShows();
 }
 
+function switchView(view) {
+  el.topNavBtns.forEach((btn) => {
+    const active = btn.dataset.view === view;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  el.viewFocus.hidden = view !== "focus";
+  el.viewTracker.hidden = view !== "tracker";
+}
+
 function switchPanel(panel) {
   state.activePanel = panel;
+  el.topNavBtns.forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
+  el.openSyncBtn.addEventListener("click", openSyncModal);
+  el.trackerSyncBtn.addEventListener("click", openSyncModal);
+  el.closeSyncBtn.addEventListener("click", () => el.syncModal.close());
+  el.cancelSyncBtn.addEventListener("click", () => el.syncModal.close());
+
   el.panelTabs.forEach((tab) => {
     const active = tab.dataset.panel === panel;
     tab.classList.toggle("is-active", active);
@@ -885,7 +961,13 @@ function switchPanel(panel) {
   });
   el.panelTasks.hidden = panel !== "tasks";
   el.panelHabits.hidden = panel !== "habits";
-  el.panelShows.hidden = panel !== "shows";
+}
+
+function openSyncModal() {
+  el.anilistUserInput.value = state.anilist.username || "";
+  el.anilistTokenInput.value = state.anilist.token || "";
+  el.syncStatusMsg.textContent = "";
+  el.syncModal.showModal();
 }
 
 function renderStats() {
@@ -1128,6 +1210,15 @@ function renderAll() {
 }
 
 function bindEvents() {
+  el.topNavBtns.forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
+  el.openSyncBtn.addEventListener("click", openSyncModal);
+  el.trackerSyncBtn.addEventListener("click", openSyncModal);
+  el.closeSyncBtn.addEventListener("click", () => el.syncModal.close());
+  el.cancelSyncBtn.addEventListener("click", () => el.syncModal.close());
+
   el.panelTabs.forEach((tab) => {
     tab.addEventListener("click", () => switchPanel(tab.dataset.panel));
   });
@@ -1194,8 +1285,9 @@ function bindEvents() {
 
   el.showForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    addShow(el.showNameInput.value);
+    addShow(el.showNameInput.value, el.showUrlInput.value);
     el.showNameInput.value = "";
+    el.showUrlInput.value = "";
   });
 
   el.checkShowsBtn.addEventListener("click", () => refreshShows(true));

@@ -38,6 +38,53 @@
       };
     }
 
+    if (host.includes("youtube.com")) {
+      if (location.pathname.startsWith("/shorts/")) {
+        const title = document.title.replace(/\s*-\s*YouTube$/i, "").trim() || "YouTube Short";
+        return {
+          name: title,
+          mediaType: "reels",
+          progress: 1,
+          latestLabel: "Watched YouTube Short",
+          siteUrl: url,
+        };
+      }
+      if (location.pathname === "/watch") {
+        const h1 = document.querySelector("h1.ytd-watch-metadata")?.textContent?.trim() || "";
+        const title = h1 || document.title.replace(/\s*-\s*YouTube$/i, "").trim() || "YouTube Video";
+        const isLive = Boolean(document.querySelector(".ytp-live-badge[disabled], .ytp-live"));
+        return {
+          name: title,
+          mediaType: isLive ? "streams" : "youtube",
+          progress: 1,
+          latestLabel: isLive ? "Watched YouTube Live" : "Watched on YouTube",
+          siteUrl: url,
+        };
+      }
+    }
+
+    if (host.includes("twitch.tv") && location.pathname !== "/") {
+      const title = document.title.replace(/\s*-\s*Twitch$/i, "").trim() || "Twitch Stream";
+      return {
+        name: title,
+        mediaType: "streams",
+        progress: 1,
+        latestLabel: "Watched on Twitch",
+        siteUrl: url,
+      };
+    }
+
+    if (host.includes("instagram.com") && location.pathname.includes("/reel")) {
+      const title = document.title.replace(/\s*\|\s*Instagram$/i, "").trim() || "Instagram Reel";
+      return {
+        name: title,
+        mediaType: "reels",
+        progress: 1,
+        latestLabel: "Watched Instagram Reel",
+        siteUrl: url,
+      };
+    }
+
     return null;
   }
 

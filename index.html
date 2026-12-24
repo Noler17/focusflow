@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FocusFlow — Task Reminders &amp; Stakes Timer</title>
+  <title>FocusFlow — Task Reminders &amp; Media Tracker</title>
   <meta name="theme-color" content="#0f172a" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
@@ -18,6 +18,15 @@
         <span class="brand-dot" aria-hidden="true"></span>
         <h1>FocusFlow</h1>
       </div>
+
+      <nav class="top-nav" role="tablist" aria-label="Main views">
+        <button class="top-nav-btn is-active" role="tab" aria-selected="true" data-view="focus" type="button">
+          Focus &amp; Tasks
+        </button>
+        <button class="top-nav-btn" role="tab" aria-selected="false" data-view="tracker" type="button">
+          Media Tracker
+        </button>
+      </nav>
 
       <div class="stats-bar" aria-label="Focus stats">
         <span class="stat-pill" title="Current completion streak">
@@ -35,6 +44,9 @@
       </div>
 
       <div class="header-actions">
+        <button id="open-sync-btn" class="btn btn-ghost btn-sm" type="button" aria-haspopup="dialog" aria-controls="sync-modal">
+          Sync
+        </button>
         <button id="notify-btn" class="btn btn-ghost btn-sm" type="button" title="Enable browser notifications">
           Enable Alerts
         </button>
@@ -60,7 +72,7 @@
       <button id="outcome-dismiss-btn" class="btn btn-ghost btn-sm" type="button">OK</button>
     </div>
 
-    <main class="main-grid">
+    <main id="view-focus" class="main-grid">
       <section class="card timer-card" aria-labelledby="timer-heading">
         <h2 id="timer-heading" class="sr-only">Task Commitment Timer</h2>
 
@@ -95,16 +107,13 @@
         <div id="timer-announcer" class="sr-only" aria-live="polite"></div>
       </section>
 
-      <section class="card tasks-card" aria-label="Tasks, Daily Habits, and Show Tracker">
-        <div class="panel-tabs" role="tablist" aria-label="Planner sections">
+      <section class="card tasks-card" aria-label="Tasks and Daily Habits">
+        <div class="panel-tabs two-col" role="tablist" aria-label="Task sections">
           <button class="panel-tab is-active" role="tab" aria-selected="true" data-panel="tasks" type="button">
             Tasks
           </button>
           <button class="panel-tab" role="tab" aria-selected="false" data-panel="habits" type="button">
             Daily Habits
-          </button>
-          <button class="panel-tab" role="tab" aria-selected="false" data-panel="shows" type="button">
-            Show Tracker
           </button>
         </div>
 
@@ -181,64 +190,99 @@
             Add daily habits to get reminded every day at your chosen time (+5 XP when checked off).
           </p>
         </div>
-
-        <div id="panel-shows" class="panel-body" hidden>
-          <div class="tasks-header">
-            <h2>Media Tracker</h2>
-            <button id="check-shows-btn" class="btn btn-ghost btn-sm" type="button">Check Updates</button>
-          </div>
-
-          <div class="sub-tabs" role="tablist" aria-label="Media categories">
-            <button class="sub-tab is-active" role="tab" aria-selected="true" data-media="anime" type="button">
-              Anime
-            </button>
-            <button class="sub-tab" role="tab" aria-selected="false" data-media="series" type="button">
-              Series
-            </button>
-            <button class="sub-tab" role="tab" aria-selected="false" data-media="manhwa" type="button">
-              Manhwa
-            </button>
-          </div>
-
-          <form id="show-form" class="task-form">
-            <div class="task-form-row">
-              <label for="show-name-input" class="sr-only">Title to track</label>
-              <input
-                id="show-name-input"
-                type="text"
-                placeholder="Search Anime (e.g. Solo Leveling)"
-                maxlength="100"
-                required
-              />
-              <button id="add-show-btn" class="btn btn-primary" type="submit">Track</button>
-            </div>
-          </form>
-
-          <details class="anilist-sync-box">
-            <summary>AniList Sync (Import &amp; Update Progress)</summary>
-            <div class="anilist-sync-body">
-              <p class="stakes-hint">
-                Enter your AniList username to pull your Watching/Reading list, or add an AniList access token to push +1 progress back.
-              </p>
-              <div class="task-form-row">
-                <input id="anilist-user-input" type="text" placeholder="AniList username" />
-                <button id="anilist-sync-btn" class="btn btn-secondary btn-sm" type="button">Sync List</button>
-              </div>
-              <div class="task-form-row">
-                <input id="anilist-token-input" type="password" placeholder="Optional AniList OAuth token (for +1 sync)" />
-              </div>
-            </div>
-          </details>
-
-          <p id="show-status-msg" class="stakes-hint" aria-live="polite"></p>
-          <ul id="show-list" class="task-list media-list" aria-label="Tracked media"></ul>
-          <p id="shows-empty" class="empty-state">
-            Track Anime, Series, or Manhwa when online. FocusFlow fetches banners, descriptions, and alerts you on new releases.
-          </p>
-        </div>
       </section>
     </main>
+
+    <section id="view-tracker" class="card tracker-view" hidden aria-label="Media Tracker">
+      <div class="tasks-header">
+        <h2>Media &amp; Activity Tracker</h2>
+        <div class="header-actions">
+          <button id="tracker-sync-btn" class="btn btn-secondary btn-sm" type="button">AniList Sync</button>
+          <button id="check-shows-btn" class="btn btn-ghost btn-sm" type="button">Check Releases</button>
+        </div>
+      </div>
+
+      <div class="sub-tabs six-col" role="tablist" aria-label="Media categories">
+        <button class="sub-tab is-active" role="tab" aria-selected="true" data-media="anime" type="button">
+          Anime
+        </button>
+        <button class="sub-tab" role="tab" aria-selected="false" data-media="series" type="button">
+          Series
+        </button>
+        <button class="sub-tab" role="tab" aria-selected="false" data-media="manhwa" type="button">
+          Manhwa
+        </button>
+        <button class="sub-tab" role="tab" aria-selected="false" data-media="youtube" type="button">
+          YouTube
+        </button>
+        <button class="sub-tab" role="tab" aria-selected="false" data-media="streams" type="button">
+          Sports &amp; Streams
+        </button>
+        <button class="sub-tab" role="tab" aria-selected="false" data-media="reels" type="button">
+          Reels &amp; Shorts
+        </button>
+      </div>
+
+      <form id="show-form" class="task-form">
+        <div class="task-form-row">
+          <label for="show-name-input" class="sr-only">Title or event to track</label>
+          <input
+            id="show-name-input"
+            type="text"
+            placeholder="Search Anime (e.g. Solo Leveling)"
+            maxlength="140"
+            required
+          />
+          <input
+            id="show-url-input"
+            type="url"
+            placeholder="Optional link (YouTube, Twitch, Reel, Match)"
+            hidden
+          />
+          <button id="add-show-btn" class="btn btn-primary" type="submit">Track</button>
+        </div>
+      </form>
+
+      <p id="show-status-msg" class="stakes-hint" aria-live="polite"></p>
+      <ul id="show-list" class="media-grid" aria-label="Tracked media"></ul>
+      <p id="shows-empty" class="empty-state">
+        Track Anime, Series, Manhwa, YouTube videos, Sports/Streams, or Reels &amp; Shorts.
+      </p>
+    </section>
   </div>
+
+  <dialog id="sync-modal" class="modal" aria-labelledby="sync-modal-title">
+    <form id="sync-form" method="dialog" class="modal-content">
+      <div class="modal-header">
+        <h2 id="sync-modal-title">Sync &amp; Connections</h2>
+        <button id="close-sync-btn" class="btn btn-ghost btn-sm" type="button" aria-label="Close sync window">
+          &times;
+        </button>
+      </div>
+
+      <p class="stakes-hint">
+        Connect your AniList account (used by Mihon too) to import your Watching/Reading list. Your profile must be public unless you provide an OAuth token.
+      </p>
+
+      <div class="form-grid">
+        <label class="field-col">
+          <span>AniList Username</span>
+          <input id="anilist-user-input" type="text" placeholder="e.g. Noler17" />
+        </label>
+        <label class="field-col">
+          <span>Optional AniList OAuth Token (for +1 push)</span>
+          <input id="anilist-token-input" type="password" placeholder="Paste token (optional)" />
+        </label>
+      </div>
+
+      <p id="sync-status-msg" class="stakes-hint" aria-live="polite"></p>
+
+      <div class="modal-actions">
+        <button id="cancel-sync-btn" class="btn btn-secondary" type="button">Close</button>
+        <button id="anilist-sync-btn" class="btn btn-primary" type="button">Sync Now</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="app.js" defer></script>
 </body>
