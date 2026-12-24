@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "FocusFlow Auto-Tracker",
+  "version": "1.0.0",
+  "description": "Automatically tracks Netflix series/movies and browser anime when you finish watching, syncing directly with FocusFlow.",
+  "permissions": ["storage", "tabs"],
+  "host_permissions": [
+    "*://*.netflix.com/*",
+    "*://*.crunchyroll.com/*",
+    "https://noler17.github.io/*",
+    "http://localhost:8765/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.netflix.com/*", "*://*.crunchyroll.com/*"],
+      "js": ["content-tracker.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://noler17.github.io/focusflow/*", "http://localhost:8765/*"],
+      "js": ["focusflow-bridge.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "FocusFlow Auto-Tracker"
+  }
+}

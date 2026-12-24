@@ -731,23 +731,23 @@ async function advanceMediaProgress(id) {
   }
 }
 
-async function syncAniListList() {
-  const username = el.anilistUserInput.value.trim();
-  const token = el.anilistTokenInput.value.trim();
+async function syncAniListList(silent = false) {
+  const username = (el.anilistUserInput.value || state.anilist.username || "").trim();
+  const token = (el.anilistTokenInput.value || state.anilist.token || "").trim();
   state.anilist = { username, token };
   saveState();
 
   if (!username) {
-    el.showStatusMsg.textContent = "Enter your AniList username to sync.";
+    if (!silent) el.showStatusMsg.textContent = "Enter your AniList username to sync.";
     return;
   }
   if (!navigator.onLine) {
-    el.showStatusMsg.textContent = "Connect to the internet to sync with AniList.";
+    if (!silent) el.showStatusMsg.textContent = "Connect to the internet to sync with AniList.";
     return;
   }
 
   el.anilistSyncBtn.disabled = true;
-  el.showStatusMsg.textContent = `Syncing AniList for "${username}"...`;
+  if (!silent) el.showStatusMsg.textContent = `Syncing AniList for "${username}"...`;
   try {
     const gql = `
       query ($userName: String, $type: MediaType) {
@@ -804,11 +804,53 @@ async function syncAniListList() {
     }
     saveState();
     renderShows();
-    el.showStatusMsg.textContent = `AniList sync complete (${imported} new title(s) imported).`;
+    if (!silent || imported > 0) {
+      el.showStatusMsg.textContent = `AniList sync complete (${imported} new title(s) imported).`;
+    }
   } catch (err) {
-    el.showStatusMsg.textContent = `AniList sync failed: ${err.message}`;
+    if (!silent) el.showStatusMsg.textContent = `AniList sync failed: ${err.message}`;
   } finally {
     el.anilistSyncBtn.disabled = false;
+  }
+}
+
+function mergeExtensionItems(items) {
+  let changed = 0;
+  items.forEach((item) => {
+    if (!item || !item.name) return;
+    const mediaType = item.mediaType || "series";
+    const existing = state.shows.find(
+      (s) => s.name.toLowerCase() === item.name.toLowerCase() && s.mediaType === mediaType
+    );
+    if (existing) {
+      if ((item.progress || 0) > (existing.progress || 0)) {
+        existing.progress = item.progress;
+      }
+      if (item.latestLabel) existing.latestLabel = item.latestLabel;
+      changed += 1;
+    } else {
+      state.shows.push({
+        id: crypto.randomUUID ? crypto.randomUUID() : `ext-${Date.now()}-${Math.random()}`,
+        mediaType,
+        source: "extension",
+        remoteId: item.remoteId || item.name,
+        name: item.name,
+        status: item.status || "Watching",
+        imageUrl: "",
+        description: item.description || "Auto-tracked via FocusFlow Browser Extension.",
+        siteUrl: item.siteUrl || "",
+        totalCount: null,
+        progress: item.progress || 1,
+        latestKey: "",
+        latestLabel: item.latestLabel || "Watched in browser",
+        nextLabel: "",
+      });
+      changed += 1;
+    }
+  });
+  if (changed > 0) {
+    saveState();
+    renderShows();
   }
 }
 
@@ -1157,7 +1199,17 @@ function bindEvents() {
   });
 
   el.checkShowsBtn.addEventListener("click", () => refreshShows(true));
-  window.addEventListener("online", () => refreshShows(false));
+  window.addEventListener("online", () => {
+    refreshShows(false);
+    if (state.anilist.username) syncAniListList(true);
+  });
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window || !event.data || event.data.source !== "focusflow-extension") return;
+    if (event.data.type === "SYNC_TRACKED_ITEMS" && Array.isArray(event.data.items)) {
+      mergeExtensionItems(event.data.items);
+    }
+  });
 
   document.addEventListener("keydown", (e) => {
     const tag = document.activeElement?.tagName;
@@ -1184,7 +1236,10 @@ function init() {
   renderAll();
   window.setInterval(checkReminders, 1000);
   window.setInterval(() => refreshShows(false), SHOW_CHECK_INTERVAL_MS);
-  if (navigator.onLine) refreshShows(false);
+  if (navigator.onLine) {
+    refreshShows(false);
+    if (state.anilist.username) syncAniListList(true);
+  }
 
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});

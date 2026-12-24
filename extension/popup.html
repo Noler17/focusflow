@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>FocusFlow Auto-Tracker</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="hdr">
+    <h1>FocusFlow Tracker</h1>
+    <button id="open-app-btn" class="btn-link" type="button">Open App</button>
+  </header>
+
+  <section id="now-playing" class="card" hidden>
+    <p class="label">Detected on current tab</p>
+    <p id="current-title" class="title"></p>
+    <button id="mark-watched-btn" class="btn-primary" type="button">Mark Watched Now</button>
+  </section>
+
+  <section class="card">
+    <p class="label">Recently Auto-Tracked (<span id="count">0</span>)</p>
+    <ul id="tracked-list" class="list"></ul>
+    <p id="empty-msg" class="muted">
+      Watch Netflix or Crunchyroll in your browser—episodes &amp; movies auto-record at 90% completion.
+    </p>
+  </section>
+
+  <script src="popup.js"></script>
+</body>
+</html>
