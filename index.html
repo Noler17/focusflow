@@ -43,7 +43,8 @@
 
     <div id="reminder-banner" class="banner banner-reminder" hidden role="alert">
       <div class="banner-text">
-        <strong>Reminder:</strong> <span id="reminder-banner-msg"></span>
+        <strong id="reminder-banner-label">Reminder:</strong>
+        <span id="reminder-banner-msg"></span>
       </div>
       <div class="banner-actions">
         <button id="reminder-start-btn" class="btn btn-primary btn-sm" type="button">Start Timer</button>
@@ -94,48 +95,119 @@
         <div id="timer-announcer" class="sr-only" aria-live="polite"></div>
       </section>
 
-      <section class="card tasks-card" aria-labelledby="tasks-heading">
-        <div class="tasks-header">
-          <h2 id="tasks-heading">Tasks &amp; Reminders</h2>
-          <span id="tasks-summary" class="tasks-summary">0 / 0 done</span>
+      <section class="card tasks-card" aria-label="Tasks, Daily Habits, and Show Tracker">
+        <div class="panel-tabs" role="tablist" aria-label="Planner sections">
+          <button class="panel-tab is-active" role="tab" aria-selected="true" data-panel="tasks" type="button">
+            Tasks
+          </button>
+          <button class="panel-tab" role="tab" aria-selected="false" data-panel="habits" type="button">
+            Daily Habits
+          </button>
+          <button class="panel-tab" role="tab" aria-selected="false" data-panel="shows" type="button">
+            Show Tracker
+          </button>
         </div>
 
-        <form id="task-form" class="task-form">
-          <div class="task-form-row">
-            <label for="task-title-input" class="sr-only">Task title</label>
-            <input
-              id="task-title-input"
-              type="text"
-              placeholder="What do you need to finish?"
-              maxlength="120"
-              required
-            />
-            <label for="task-duration-input" class="inline-label" title="Timer duration in minutes">
-              <span>Min</span>
+        <div id="panel-tasks" class="panel-body">
+          <div class="tasks-header">
+            <h2>Tasks &amp; Reminders</h2>
+            <span id="tasks-summary" class="tasks-summary">0 / 0 done</span>
+          </div>
+
+          <form id="task-form" class="task-form">
+            <div class="task-form-row">
+              <label for="task-title-input" class="sr-only">Task title</label>
               <input
-                id="task-duration-input"
-                type="number"
-                min="1"
-                max="180"
-                value="25"
+                id="task-title-input"
+                type="text"
+                placeholder="What do you need to finish?"
+                maxlength="120"
                 required
               />
-            </label>
+              <label for="task-duration-input" class="inline-label" title="Timer duration in minutes">
+                <span>Min</span>
+                <input
+                  id="task-duration-input"
+                  type="number"
+                  min="1"
+                  max="180"
+                  value="25"
+                  required
+                />
+              </label>
+            </div>
+
+            <div class="task-form-row">
+              <label for="task-reminder-input" class="inline-label reminder-field">
+                <span>Remind at</span>
+                <input id="task-reminder-input" type="datetime-local" />
+              </label>
+              <button class="btn btn-primary" type="submit">Add Task</button>
+            </div>
+          </form>
+
+          <ul id="task-list" class="task-list" aria-label="Task list"></ul>
+          <p id="empty-state" class="empty-state">
+            Add a task with a timer duration and optional reminder, then click Start to commit.
+          </p>
+        </div>
+
+        <div id="panel-habits" class="panel-body" hidden>
+          <div class="tasks-header">
+            <h2>Daily Reminders</h2>
+            <span id="habits-summary" class="tasks-summary">0 / 0 today</span>
           </div>
 
-          <div class="task-form-row">
-            <label for="task-reminder-input" class="inline-label reminder-field">
-              <span>Remind at</span>
-              <input id="task-reminder-input" type="datetime-local" />
-            </label>
-            <button class="btn btn-primary" type="submit">Add Task</button>
-          </div>
-        </form>
+          <form id="habit-form" class="task-form">
+            <div class="task-form-row">
+              <label for="habit-title-input" class="sr-only">Daily habit title</label>
+              <input
+                id="habit-title-input"
+                type="text"
+                placeholder="e.g. Go to gym, Read 20 pages"
+                maxlength="100"
+                required
+              />
+              <label for="habit-time-input" class="inline-label" title="Daily reminder time">
+                <span>Every day</span>
+                <input id="habit-time-input" type="time" value="09:00" required />
+              </label>
+              <button class="btn btn-primary" type="submit">Add</button>
+            </div>
+          </form>
 
-        <ul id="task-list" class="task-list" aria-label="Task list"></ul>
-        <p id="empty-state" class="empty-state">
-          Add a task with a timer duration and optional reminder, then click Start to commit.
-        </p>
+          <ul id="habit-list" class="task-list" aria-label="Daily habit reminders"></ul>
+          <p id="habits-empty" class="empty-state">
+            Add daily habits to get reminded every day at your chosen time (+5 XP when checked off).
+          </p>
+        </div>
+
+        <div id="panel-shows" class="panel-body" hidden>
+          <div class="tasks-header">
+            <h2>Show Episode Tracker</h2>
+            <button id="check-shows-btn" class="btn btn-ghost btn-sm" type="button">Check Now</button>
+          </div>
+
+          <form id="show-form" class="task-form">
+            <div class="task-form-row">
+              <label for="show-name-input" class="sr-only">TV or Anime show name</label>
+              <input
+                id="show-name-input"
+                type="text"
+                placeholder="e.g. Severance, Solo Leveling, One Piece"
+                maxlength="100"
+                required
+              />
+              <button id="add-show-btn" class="btn btn-primary" type="submit">Track Show</button>
+            </div>
+          </form>
+
+          <p id="show-status-msg" class="stakes-hint" aria-live="polite"></p>
+          <ul id="show-list" class="task-list" aria-label="Tracked shows"></ul>
+          <p id="shows-empty" class="empty-state">
+            Track shows when online (via TVMaze). FocusFlow checks for new episodes and notifies you on release.
+          </p>
+        </div>
       </section>
     </main>
   </div>

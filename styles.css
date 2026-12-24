@@ -328,6 +328,37 @@ kbd {
   margin-bottom: 14px;
 }
 
+.panel-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  background: var(--bg);
+  padding: 5px;
+  border-radius: 10px;
+  margin-bottom: 16px;
+}
+
+.panel-tab {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.panel-tab.is-active {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.panel-body[hidden] {
+  display: none;
+}
+
 .tasks-header h2 {
   margin: 0;
   font-size: 1.1rem;
@@ -379,6 +410,7 @@ kbd {
 
 input[type="text"],
 input[type="number"],
+input[type="time"],
 input[type="datetime-local"] {
   background: var(--bg);
   border: 1px solid var(--border);
