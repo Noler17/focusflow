@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FocusFlow — Task Reminders &amp; Stakes Timer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-outcome="idle">
+  <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <h1>FocusFlow</h1>
+      </div>
+
+      <div class="stats-bar" aria-label="Focus stats">
+        <span class="stat-pill" title="Current completion streak">
+          Streak: <strong id="stat-streak">0</strong>
+        </span>
+        <span class="stat-pill" title="Total focus points">
+          XP: <strong id="stat-xp">0</strong>
+        </span>
+        <span class="stat-pill stat-win" title="Tasks completed on time">
+          Done: <strong id="stat-completed">0</strong>
+        </span>
+        <span class="stat-pill stat-loss" title="Tasks missed before timer ended">
+          Missed: <strong id="stat-missed">0</strong>
+        </span>
+      </div>
+
+      <div class="header-actions">
+        <button id="notify-btn" class="btn btn-ghost btn-sm" type="button" title="Enable browser notifications">
+          Enable Alerts
+        </button>
+      </div>
+    </header>
+
+    <div id="reminder-banner" class="banner banner-reminder" hidden role="alert">
+      <div class="banner-text">
+        <strong>Reminder:</strong> <span id="reminder-banner-msg"></span>
+      </div>
+      <div class="banner-actions">
+        <button id="reminder-start-btn" class="btn btn-primary btn-sm" type="button">Start Timer</button>
+        <button id="reminder-dismiss-btn" class="btn btn-ghost btn-sm" type="button">Dismiss</button>
+      </div>
+    </div>
+
+    <div id="outcome-banner" class="banner" hidden role="status" aria-live="polite">
+      <div class="banner-text">
+        <strong id="outcome-title"></strong>
+        <span id="outcome-detail"></span>
+      </div>
+      <button id="outcome-dismiss-btn" class="btn btn-ghost btn-sm" type="button">OK</button>
+    </div>
+
+    <main class="main-grid">
+      <section class="card timer-card" aria-labelledby="timer-heading">
+        <h2 id="timer-heading" class="sr-only">Task Commitment Timer</h2>
+
+        <div class="timer-header-info">
+          <span class="badge" id="timer-mode-badge">Task Timer</span>
+          <span class="stakes-hint">Finish before 00:00 for +XP &amp; Streak &middot; Miss it and lose Streak</span>
+        </div>
+
+        <div class="timer-display-wrap">
+          <div id="timer-display" class="timer-display" aria-live="off">25:00</div>
+          <p id="active-task-banner" class="active-task-banner">
+            Select or add a task to start
+          </p>
+        </div>
+
+        <div class="timer-controls">
+          <button id="start-pause-btn" class="btn btn-primary btn-lg" type="button">
+            Start
+          </button>
+          <button id="complete-now-btn" class="btn btn-success btn-lg" type="button" disabled>
+            Complete Task
+          </button>
+          <button id="reset-btn" class="btn btn-secondary" type="button">
+            Reset
+          </button>
+        </div>
+
+        <p class="shortcut-hint">
+          Shortcuts: <kbd>Space</kbd> Start/Pause &middot; <kbd>R</kbd> Reset
+        </p>
+
+        <div id="timer-announcer" class="sr-only" aria-live="polite"></div>
+      </section>
+
+      <section class="card tasks-card" aria-labelledby="tasks-heading">
+        <div class="tasks-header">
+          <h2 id="tasks-heading">Tasks &amp; Reminders</h2>
+          <span id="tasks-summary" class="tasks-summary">0 / 0 done</span>
+        </div>
+
+        <form id="task-form" class="task-form">
+          <div class="task-form-row">
+            <label for="task-title-input" class="sr-only">Task title</label>
+            <input
+              id="task-title-input"
+              type="text"
+              placeholder="What do you need to finish?"
+              maxlength="120"
+              required
+            />
+            <label for="task-duration-input" class="inline-label" title="Timer duration in minutes">
+              <span>Min</span>
+              <input
+                id="task-duration-input"
+                type="number"
+                min="1"
+                max="180"
+                value="25"
+                required
+              />
+            </label>
+          </div>
+
+          <div class="task-form-row">
+            <label for="task-reminder-input" class="inline-label reminder-field">
+              <span>Remind at</span>
+              <input id="task-reminder-input" type="datetime-local" />
+            </label>
+            <button class="btn btn-primary" type="submit">Add Task</button>
+          </div>
+        </form>
+
+        <ul id="task-list" class="task-list" aria-label="Task list"></ul>
+        <p id="empty-state" class="empty-state">
+          Add a task with a timer duration and optional reminder, then click Start to commit.
+        </p>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>
