@@ -8,6 +8,13 @@ function pushToFocusFlow() {
   });
 }
 
+window.addEventListener("message", (event) => {
+  if (event.source !== window || !event.data || event.data.source !== "focusflow-app") return;
+  if (event.data.type === "SYNC_YT_SUBSCRIPTIONS" && Array.isArray(event.data.channels)) {
+    chrome.runtime.sendMessage({ type: "SAVE_YT_CHANNELS", channels: event.data.channels });
+  }
+});
+
 pushToFocusFlow();
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.trackedItems) {

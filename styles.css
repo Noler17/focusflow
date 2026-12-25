@@ -515,7 +515,8 @@ input[type="number"],
 input[type="time"],
 input[type="password"],
 input[type="url"],
-input[type="datetime-local"] {
+input[type="datetime-local"],
+select {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;

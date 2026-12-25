@@ -70,6 +70,7 @@ const el = {
   emptyState: document.getElementById("empty-state"),
   habitForm: document.getElementById("habit-form"),
   habitTitleInput: document.getElementById("habit-title-input"),
+  habitFreqInput: document.getElementById("habit-freq-input"),
   habitTimeInput: document.getElementById("habit-time-input"),
   habitList: document.getElementById("habit-list"),
   habitsSummary: document.getElementById("habits-summary"),
@@ -391,9 +392,14 @@ function checkReminders() {
 
   const today = getTodayKey();
   const nowHHMM = getCurrentHHMM();
-  const dueHabit = state.habits.find(
-    (h) => h.time && nowHHMM >= h.time && h.lastRemindedDate !== today && h.lastDoneDate !== today
-  );
+  const nowObj = new Date();
+  const dueHabit = state.habits.find((h) => {
+    if (!h.time || nowHHMM < h.time || h.lastRemindedDate === today || h.lastDoneDate === today) return false;
+    const freq = h.freq || "daily";
+    if (freq === "weekly") return nowObj.getDay() === (h.anchorDay ?? nowObj.getDay());
+    if (freq === "monthly") return nowObj.getDate() === (h.anchorDay ?? nowObj.getDate());
+    return true;
+  });
   if (dueHabit) {
     dueHabit.lastRemindedDate = today;
     saveState();
@@ -456,13 +462,17 @@ function deleteTask(id) {
   renderAll();
 }
 
-function addHabit(title, time) {
+function addHabit(title, time, freq = "daily") {
   const trimmed = title.trim();
   if (!trimmed) return;
+  const nowObj = new Date();
+  const anchorDay = freq === "weekly" ? nowObj.getDay() : freq === "monthly" ? nowObj.getDate() : null;
   state.habits.push({
     id: crypto.randomUUID ? crypto.randomUUID() : `h-${Date.now()}`,
     title: trimmed,
     time: time || "09:00",
+    freq,
+    anchorDay,
     lastDoneDate: "",
     lastRemindedDate: "",
   });
@@ -599,13 +609,133 @@ async function fetchTvMazeSeries(query) {
   };
 }
 
+async function fetchPodcast(query) {
+  const url = `https://itunes.apple.com/search?media=podcast&limit=1&term=${encodeURIComponent(query)}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Podcast lookup failed (${res.status}).`);
+  const data = await res.json();
+  const pod = data.results?.[0];
+  if (!pod) throw new Error(`No podcast found for "${query}".`);
+  return {
+    mediaType: "podcasts",
+    source: "itunes",
+    remoteId: pod.collectionId,
+    name: pod.collectionName,
+    status: `${pod.trackCount || 0} episodes`,
+    imageUrl: pod.artworkUrl600 || pod.artworkUrl100 || "",
+    description: `By ${pod.artistName || "Unknown"} · ${pod.primaryGenreName || "Podcast"}`,
+    siteUrl: pod.collectionViewUrl || "",
+    totalCount: pod.trackCount || null,
+    latestKey: String(pod.trackCount || ""),
+    latestLabel: `Total episodes: ${pod.trackCount || 0}`,
+    nextLabel: pod.releaseDate ? `Last updated: ${pod.releaseDate.slice(0, 10)}` : "",
+  };
+}
+
+function normalizeGithubRepo(input) {
+  const cleaned = input.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, "");
+  const parts = cleaned.split("/");
+  if (parts.length < 2 || !parts[0] || !parts[1]) {
+    throw new Error('Enter a GitHub repo as "owner/repo" (e.g. cli/cli).');
+  }
+  return `${parts[0]}/${parts[1]}`;
+}
+
+async function fetchGithubRelease(input) {
+  const repo = normalizeGithubRepo(input);
+  const relRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest`);
+  if (relRes.ok) {
+    const rel = await relRes.json();
+    return {
+      mediaType: "github",
+      source: "github",
+      remoteId: repo,
+      name: repo,
+      status: rel.tag_name || "Released",
+      imageUrl: rel.author?.avatar_url || "",
+      description: stripHtml(rel.body) || rel.name || "Latest GitHub release.",
+      siteUrl: rel.html_url || `https://github.com/${repo}`,
+      totalCount: null,
+      latestKey: rel.tag_name || String(rel.id),
+      latestLabel: `Latest: ${rel.tag_name} (${(rel.published_at || "").slice(0, 10)})`,
+      nextLabel: rel.name || "",
+    };
+  }
+  const repoRes = await fetch(`https://api.github.com/repos/${repo}`);
+  if (!repoRes.ok) throw new Error(`GitHub repo "${repo}" not found.`);
+  const info = await repoRes.json();
+  return {
+    mediaType: "github",
+    source: "github",
+    remoteId: repo,
+    name: repo,
+    status: "No releases yet",
+    imageUrl: info.owner?.avatar_url || "",
+    description: info.description || "GitHub repository.",
+    siteUrl: info.html_url || `https://github.com/${repo}`,
+    totalCount: null,
+    latestKey: "none",
+    latestLabel: `Stars: ${info.stargazers_count || 0}`,
+    nextLabel: "Watching for first release",
+  };
+}
+
+function syncYouTubeChannelsToExtension() {
+  const channels = state.shows
+    .filter((s) => s.mediaType === "youtube" && s.source === "youtube-channel")
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      handleOrId: s.remoteId,
+      siteUrl: s.siteUrl,
+      latestKey: s.latestKey || "",
+    }));
+  window.postMessage(
+    { source: "focusflow-app", type: "SYNC_YT_SUBSCRIPTIONS", channels },
+    window.location.origin
+  );
+}
+
 async function addShow(query, customUrl = "") {
   const trimmed = query.trim();
   if (!trimmed) return;
 
-  if (["youtube", "streams", "reels"].includes(state.activeMedia)) {
+  if (state.activeMedia === "youtube") {
+    const cleanUrl = customUrl.trim();
+    const isChannel =
+      trimmed.startsWith("@") ||
+      trimmed.startsWith("UC") ||
+      /youtube\.com\/(@|channel\/|c\/)/i.test(cleanUrl || trimmed);
+    const handleOrId = cleanUrl || trimmed;
+    state.shows.push({
+      id: crypto.randomUUID ? crypto.randomUUID() : `yt-${Date.now()}`,
+      mediaType: "youtube",
+      source: isChannel ? "youtube-channel" : "manual",
+      remoteId: handleOrId,
+      name: trimmed,
+      status: isChannel ? "Channel Alerts On" : "Logged",
+      imageUrl: "",
+      description: isChannel
+        ? "Checked in background by FocusFlow Extension for new video uploads."
+        : `YouTube video logged on ${new Date().toLocaleDateString()}.`,
+      siteUrl: cleanUrl || (trimmed.startsWith("@") ? `https://www.youtube.com/${trimmed}` : ""),
+      totalCount: null,
+      progress: isChannel ? 0 : 1,
+      latestKey: "",
+      latestLabel: isChannel ? "Waiting for extension check" : "Logged manually",
+      nextLabel: "",
+    });
+    saveState();
+    syncYouTubeChannelsToExtension();
+    el.showStatusMsg.textContent = isChannel
+      ? `Subscribed to YouTube channel "${trimmed}" (extension checks for new uploads).`
+      : `Logged YouTube video "${trimmed}".`;
+    renderShows();
+    return;
+  }
+
+  if (["streams", "reels"].includes(state.activeMedia)) {
     const labels = {
-      youtube: "YouTube Video",
       streams: "Sports / Live Stream",
       reels: "Reel / Short",
     };
@@ -639,10 +769,11 @@ async function addShow(query, customUrl = "") {
   el.addShowBtn.disabled = true;
   el.showStatusMsg.textContent = `Searching ${state.activeMedia} for "${trimmed}"...`;
   try {
-    const item =
-      state.activeMedia === "series"
-        ? await fetchTvMazeSeries(trimmed)
-        : await fetchAniListMedia(trimmed, state.activeMedia);
+    let item;
+    if (state.activeMedia === "series") item = await fetchTvMazeSeries(trimmed);
+    else if (state.activeMedia === "podcasts") item = await fetchPodcast(trimmed);
+    else if (state.activeMedia === "github") item = await fetchGithubRelease(trimmed);
+    else item = await fetchAniListMedia(trimmed, state.activeMedia);
 
     const existing = state.shows.find(
       (s) => s.source === item.source && s.remoteId === item.remoteId && s.mediaType === item.mediaType
@@ -680,7 +811,11 @@ async function refreshShows(manual = false) {
   for (const show of state.shows) {
     try {
       let fresh;
-      if (show.source === "tvmaze" || !show.source) {
+      if (show.source === "itunes") {
+        fresh = await fetchPodcast(show.name);
+      } else if (show.source === "github") {
+        fresh = await fetchGithubRelease(show.remoteId);
+      } else if (show.source === "tvmaze" || !show.source) {
         const res = await fetch(
           `https://api.tvmaze.com/shows/${show.remoteId || show.tvmazeId}?embed[]=nextepisode&embed[]=previousepisode`
         );
@@ -916,14 +1051,16 @@ function switchMediaTab(media) {
     anime: "Search Anime (e.g. Solo Leveling)",
     series: "Search Series (e.g. Severance)",
     manhwa: "Search Manhwa/Manga (e.g. Omniscient Reader)",
-    youtube: "YouTube video title",
+    youtube: "YouTube @handle, Channel ID, or video title",
+    podcasts: "Search Podcast (e.g. Lex Fridman)",
+    github: "GitHub owner/repo (e.g. cli/cli)",
     streams: "Sports match or stream (e.g. Arsenal vs Chelsea)",
     reels: "Reel or Short title",
   };
   el.showNameInput.placeholder = placeholders[media] || "Search title";
   const isManual = ["youtube", "streams", "reels"].includes(media);
   el.showUrlInput.hidden = !isManual;
-  el.addShowBtn.textContent = isManual ? "Log" : "Track";
+  el.addShowBtn.textContent = ["streams", "reels"].includes(media) ? "Log" : "Track";
   renderShows();
 }
 
@@ -1278,7 +1415,7 @@ function bindEvents() {
 
   el.habitForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    addHabit(el.habitTitleInput.value, el.habitTimeInput.value);
+    addHabit(el.habitTitleInput.value, el.habitTimeInput.value, el.habitFreqInput.value);
     el.habitTitleInput.value = "";
     el.habitTitleInput.focus();
   });

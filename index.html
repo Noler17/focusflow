@@ -169,16 +169,21 @@
 
           <form id="habit-form" class="task-form">
             <div class="task-form-row">
-              <label for="habit-title-input" class="sr-only">Daily habit title</label>
+              <label for="habit-title-input" class="sr-only">Habit or bill title</label>
               <input
                 id="habit-title-input"
                 type="text"
-                placeholder="e.g. Go to gym, Read 20 pages"
+                placeholder="e.g. Go to gym, Pay internet bill"
                 maxlength="100"
                 required
               />
-              <label for="habit-time-input" class="inline-label" title="Daily reminder time">
-                <span>Every day</span>
+              <select id="habit-freq-input" aria-label="Reminder frequency">
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+              </select>
+              <label for="habit-time-input" class="inline-label" title="Reminder time">
+                <span>At</span>
                 <input id="habit-time-input" type="time" value="09:00" required />
               </label>
               <button class="btn btn-primary" type="submit">Add</button>
@@ -214,6 +219,12 @@
         </button>
         <button class="sub-tab" role="tab" aria-selected="false" data-media="youtube" type="button">
           YouTube
+        </button>
+        <button class="sub-tab" role="tab" aria-selected="false" data-media="podcasts" type="button">
+          Podcasts
+        </button>
+        <button class="sub-tab" role="tab" aria-selected="false" data-media="github" type="button">
+          GitHub Releases
         </button>
         <button class="sub-tab" role="tab" aria-selected="false" data-media="streams" type="button">
           Sports &amp; Streams

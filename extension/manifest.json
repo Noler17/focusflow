@@ -3,7 +3,7 @@
   "name": "FocusFlow Auto-Tracker",
   "version": "1.0.0",
   "description": "Automatically tracks Netflix series/movies and browser anime when you finish watching, syncing directly with FocusFlow.",
-  "permissions": ["storage", "tabs"],
+  "permissions": ["storage", "tabs", "alarms", "notifications"],
   "host_permissions": [
     "*://*.netflix.com/*",
     "*://*.crunchyroll.com/*",
